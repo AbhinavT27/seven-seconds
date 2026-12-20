@@ -1,0 +1,15 @@
+JORDAN REYES
+Computer Science student at a state university, graduating 2027. Looking for a summer internship where I can learn and grow.
+
+EDUCATION
+State University, B.S. Computer Science, expected June 2027. Relevant coursework includes data structures, algorithms, databases, operating systems and machine learning. GPA 3.7.
+
+EXPERIENCE
+Worked as a software engineering intern at Harbor Logistics in summer 2025, where I helped the team with many backend tasks and eventually rewrote the shipment tracking API, which cut response time by 62%.
+Teaching assistant for Intro to Programming, 2024 to present, holding office hours and grading assignments for a class of 240 students.
+
+PROJECTS
+Built a campus food-finder app with React Native and Firebase that eventually reached 3,100 monthly users across two campuses.
+
+SKILLS
+Python, Java, TypeScript, React, Node.js, PostgreSQL, Docker, Git, AWS
