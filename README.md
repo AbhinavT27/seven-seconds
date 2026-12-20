@@ -14,7 +14,7 @@ git clone https://github.com/AbhinavT27/seven-seconds ~/.claude/skills/seven-sec
 
 Then in Claude Code say **"blink test my resume"** and paste it, attach a PDF, or say **"sample"** to try the made-up resume first. No API keys, no account, no job description needed. Needs Python 3 (and `pypdf` only for PDFs: `pip install pypdf`).
 
-In the Claude app: clone it, zip the `seven-seconds` folder itself and upload that under Settings > Capabilities > Skills. Don't use GitHub's green "Download ZIP" button, because it names the folder `seven-seconds-main`.
+In the Claude app: download [`download/seven-seconds.zip`](download/seven-seconds.zip) and upload it under Settings > Capabilities > Skills. (Don't use GitHub's green "Download ZIP" button, because it names the folder `seven-seconds-main`.)
 
 ## How it works
 
