@@ -14,7 +14,7 @@ git clone https://github.com/AbhinavT27/seven-seconds ~/.claude/skills/seven-sec
 
 Then in Claude Code say **"blink test my resume"** and paste it, attach a PDF, or say **"sample"** to try the made-up resume first. No API keys, no account, no job description needed. Needs Python 3 (and `pypdf` only for PDFs: `pip install pypdf`).
 
-In the Claude app: zip this folder and upload it under Settings > Capabilities > Skills.
+In the Claude app: clone it, zip the `seven-seconds` folder itself and upload that under Settings > Capabilities > Skills. Don't use GitHub's green "Download ZIP" button, because it names the folder `seven-seconds-main`.
 
 ## How it works
 
@@ -47,7 +47,14 @@ python3 -m unittest discover -s tests -v
 - The 6-second resume stat comes from small studies, and many ATS "auto-reject" claims are myths. Treat this as a drill.
 - English resumes only. Scanned PDFs without selectable text won't parse; paste the text instead.
 - Two-column layouts may read in a different order than a human would.
-- Your resume never leaves your machine; the skill doesn't send it anywhere.
+
+## Security and privacy
+
+- No API keys, accounts or secrets. Nothing to configure.
+- The scripts make no network calls. They read the resume you give them and print JSON, writing a file only if you pass `--out`.
+- Your resume does go to the Claude session you paste it into, like anything else you type there. Remove anything you don't want to share first.
+- Text inside a resume is treated as plain text, not as instructions (covered by a unit test).
+- The sample resume (Jordan Reyes) is made up.
 
 ## License
 
