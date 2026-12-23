@@ -1,4 +1,11 @@
 __pycache__/
 *.pyc
+.pytest_cache/
+.seven-seconds/
 skim.json
+skim-*.json
 verdict.json
+skim-report.html
+*-report.html
+compare-report.html
+resume-rewrite.txt

@@ -1,0 +1,15 @@
+JORDAN REYES
+Software Engineering Intern | Python, TypeScript, AWS
+Cut API response time 62% by rewriting the shipment tracking API at Harbor Logistics
+EXPERIENCE
+Software engineering intern, Harbor Logistics, summer 2025: rewrote the shipment tracking API
+Teaching assistant for Intro to Programming, 2024 to present, holding office hours and grading assignments for a class of 240 students.
+
+PROJECTS
+Built a campus food-finder app with React Native and Firebase that eventually reached 3,100 monthly users across two campuses.
+
+EDUCATION
+State University, B.S. Computer Science, expected June 2027. Relevant coursework includes data structures, algorithms, databases, operating systems and machine learning. GPA 3.7.
+
+SKILLS
+Python, Java, TypeScript, React, Node.js, PostgreSQL, Docker, Git, AWS

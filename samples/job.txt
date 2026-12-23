@@ -1,0 +1,17 @@
+Backend Software Engineer Intern (Summer 2027) - Lumen Freight (fictional company)
+
+About the role
+Lumen Freight builds shipment tracking tools for small carriers. As a Backend Software Engineer Intern you will design and ship APIs that thousands of drivers use every day.
+
+What you'll do
+- Build and maintain REST APIs in Python and TypeScript
+- Improve API response time and reliability for our tracking service
+- Write SQL queries against PostgreSQL and help tune slow ones
+- Package services with Docker and deploy them on AWS
+- Add tests and monitoring so the tracking service stays fast
+
+What we're looking for
+- Pursuing a B.S. in Computer Science or a related field
+- Experience with Python, TypeScript or Java
+- Comfort with PostgreSQL and Docker
+- Bonus: AWS, React, or experience with logistics or tracking data

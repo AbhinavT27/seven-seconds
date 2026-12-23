@@ -1,0 +1,5 @@
+Computer Science student at State University | Aspiring software engineer
+About
+I've loved building things since I was a kid, and in college that turned into writing software. I'm curious, a fast learner, and I enjoy working with people from all kinds of backgrounds. Last summer I was a software engineering intern at Harbor Logistics, where I rewrote the shipment tracking API and cut response time by 62%.
+I also built a campus food-finder app with React Native and Firebase that reached 3,100 monthly users.
+Skills: Python, TypeScript, React, PostgreSQL, Docker, AWS

@@ -9,8 +9,11 @@ verdict.json shape (the skill prints it at the end of every run):
   "verdict": "keep" | "toss",
   "retained_mentions": ["exact words she says she saw", ...],
   "missed": ["62%", "intern", ...],
-  "fixes": ["headline-role", "split-dense", "front-metric-6"]
+  "fixes": ["headline-role", "split-dense", "front-metric-6"],
+  "job_match": "3 of 8",              # required only when the skim used --job
+  "job_fixes": ["job-top-tracking"]   # optional: top job fixes, in order
 }
+Works with skims from every version (resume, LinkedIn, with or without --job).
 """
 import json
 import sys
@@ -45,6 +48,23 @@ def check(skim, verdict):
         errors.append(f"expected {want} fixes, got {len(fixes)}")
     if fixes != ranked[:want]:
         errors.append(f"fixes must be the top {want} by impact in order: {ranked[:want]}, got {fixes}")
+
+    job = skim.get("job_match")
+    if job:
+        claimed = verdict.get("job_match")
+        if claimed is None:
+            errors.append("the skim used a job post, so the card must report job_match (\"x of y\")")
+        else:
+            if isinstance(claimed, dict):
+                claimed = f"{claimed.get('landed')} of {claimed.get('total')}"
+            if str(claimed).strip() != f"{job['landed']} of {job['total']}":
+                errors.append(f"job_match is {claimed!r} but the skim gives '{job['landed']} of {job['total']}'")
+        job_fixes = verdict.get("job_fixes") or []
+        job_ranked = [f["id"] for f in skim["job"]["fix_candidates"]]
+        if job_fixes and job_fixes != job_ranked[:len(job_fixes)]:
+            errors.append(f"job_fixes must be the top job fixes in order: {job_ranked[:len(job_fixes)]}, got {job_fixes}")
+    elif verdict.get("job_match") or verdict.get("job_fixes"):
+        errors.append("the card reports a job match but the skim had no job post (run blink.py with --job)")
     return errors
 
 
@@ -52,8 +72,14 @@ def main(argv):
     if len(argv) != 3:
         print(__doc__)
         return 2
-    skim = json.load(open(argv[1], encoding="utf-8"))
-    verdict = json.load(open(argv[2], encoding="utf-8"))
+    try:
+        with open(argv[1], encoding="utf-8") as fh:
+            skim = json.load(fh)
+        with open(argv[2], encoding="utf-8") as fh:
+            verdict = json.load(fh)
+    except (OSError, ValueError) as exc:
+        print(f"error: couldn't read the JSON files ({exc.__class__.__name__}: {exc})", file=sys.stderr)
+        return 2
     errors = check(skim, verdict)
     if errors:
         for e in errors:
