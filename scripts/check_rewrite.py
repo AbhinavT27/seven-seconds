@@ -4,9 +4,16 @@ skill and capitalized name in the rewrite must already be in the original.
 
 Usage: python3 scripts/check_rewrite.py ORIGINAL REWRITTEN [--top 5]
 
-Exit 0: no new facts (also lists which facts moved up into the top lines).
-Exit 1: lists every new number, role word, skill or name it found.
+Exit 0: no new facts (also lists which facts moved up into the top lines, and
+        "Repeated:" notes for a number that moved up but is still on its old line).
+Exit 1: lists every new number, role word, skill or name it found, and every
+        proof number or skill from the original that the rewrite dropped
+        (trim a repeat, never delete a fact).
 Exit 2: bad input (missing or empty file).
+
+Role words in the rewrite must already be in the original, so a headline can
+only use a title the resume already has (a resume that says "Engineering"
+can't be retitled "Engineer" here; the user can retitle it themselves).
 """
 import argparse
 import re
@@ -118,6 +125,39 @@ def moved_up(original: str, rewritten: str, top: int = 5):
     return moves
 
 
+def dropped_facts(original: str, rewritten: str):
+    """Proof numbers and skills in the original that appear nowhere in the rewrite."""
+    o_lines = [l.strip() for l in original.splitlines() if l.strip()]
+    r_low, r_nums = rewritten.lower(), numbers(rewritten)
+    out, done = [], set()
+    for no, line in enumerate(o_lines, 1):
+        for m in blink.metrics_in(line):
+            digits = numbers(m)
+            if m.lower() not in done and digits and not digits <= r_nums:
+                out.append({"kind": "number", "fact": m, "was_line": no})
+                done.add(m.lower())
+        for t in blink.TECH.finditer(line):
+            tok = t.group(0)
+            if tok.lower() not in done and not blink._word_in(tok, r_low):
+                out.append({"kind": "skill", "fact": tok, "was_line": no})
+                done.add(tok.lower())
+    return out
+
+
+def repeated_numbers(moves, rewritten: str, top: int = 5):
+    """Numbers that moved into the top lines and still sit on a line below them."""
+    r_lines = [l.strip() for l in rewritten.splitlines() if l.strip()]
+    out = []
+    for m in moves:
+        if not blink.METRIC.fullmatch(m["fact"]):
+            continue                    # titles and skills may stay in their entry / Skills section
+        again = next((i for i, l in enumerate(r_lines, 1)
+                      if i > top and m["fact"].lower() in [x.lower() for x in blink.metrics_in(l)]), None)
+        if again:
+            out.append({"fact": m["fact"], "now_line": m["now_line"], "also_line": again})
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("original")
@@ -134,12 +174,22 @@ def main(argv=None):
         return 2
     problems = new_facts(original, rewritten)
     moves = moved_up(original, rewritten, args.top)
+    dropped = dropped_facts(original, rewritten)
     for m in moves:
         print(f"Moved up: '{m['fact']}' (was line {m['was_line']}, now line {m['now_line']})")
-    if problems:
+    for r in repeated_numbers(moves, rewritten, args.top):
+        print(f"Repeated: '{r['fact']}' is on line {r['now_line']} and still on line {r['also_line']}; "
+              f"trim it from line {r['also_line']} so it shows once (keep the rest of that line).")
+    if problems or dropped:
         for kind, tok in problems:
             print(f"FAIL: new {kind} '{tok}' is not in the original resume")
-        print(f"FAIL: {len(problems)} invented fact(s). Use only what the resume already says.")
+        for d in dropped:
+            print(f"FAIL: dropped {d['kind']} '{d['fact']}' (was line {d['was_line']}); "
+                  "trim a repeat, but never delete a fact")
+        if problems:
+            print(f"FAIL: {len(problems)} invented fact(s). Use only what the resume already says.")
+        if dropped:
+            print(f"FAIL: {len(dropped)} dropped fact(s). Put them back.")
         return 1
     print("PASS: no new numbers, role words, skills or names; every fact was already in the resume.")
     return 0

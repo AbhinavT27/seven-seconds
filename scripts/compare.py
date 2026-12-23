@@ -45,7 +45,7 @@ def _fix_key(f):
 
 
 def _sig_key(s):
-    return (s["type"], s["token"].lower())
+    return (s["type"], "".join(s["token"].lower().split()))
 
 
 def _by_key(signals):
@@ -75,7 +75,8 @@ def diff(before, after):
                    if s["retained"] and not (b_sigs.get(k) or {}).get("retained")]
     lost = [label(s) for k, s in a_sigs.items()
             if not s["retained"] and (b_sigs.get(k) or {}).get("retained")]
-    still_missed = [label(s) for s in after["signals"] if not s["retained"]]
+    # Counted once per fact: a number moved up and still on its old line is not "still missed".
+    still_missed = [label(s) for s in _by_key(after["signals"]).values() if not s["retained"]]
     b_fix = {_fix_key(f): f for f in before["fix_candidates"]}
     a_fix = {_fix_key(f): f for f in after["fix_candidates"]}
     cleared = [f"{f['id']}: {f['fix']}" for k, f in b_fix.items() if k not in a_fix]

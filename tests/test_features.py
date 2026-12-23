@@ -82,7 +82,8 @@ def test_sentences_are_not_headings(line):
 
 def test_work_history_triggers_experience_up():
     # 22 short lines with numbers fill the 35-word glance before "Work History" (line 26).
-    text = "Sam Park\nSeeking a developer role at a small and fast team\nEducation\n" + "\n".join(
+    # (line 2 names a different role, so line 27's role isn't merged into it: each role counts once)
+    text = "Sam Park\nSeeking an engineer role at a small and fast team\nEducation\n" + "\n".join(
         f"Scored 95% on exam {i} in class" for i in range(22)) + \
         "\nWork History\nDeveloper at Shopco, cut checkout time 30%\n"
     r = blink.analyze(text)
@@ -94,7 +95,9 @@ def test_work_history_triggers_experience_up():
 def test_new_role_words_and_weak_student():
     r = blink.analyze("Ana Ruiz\nMath tutor and SWE student\nExperience\nTutor, Westside Center, 40 students\n")
     roles = [s for s in r["signals"] if s["type"] == "role"]
-    assert [s["token"] for s in roles] == ["tutor", "Tutor"]
+    assert [s["token"] for s in roles] == ["tutor"]      # same role on lines 2 and 4 counts once
+    assert blink.role_in("Tutor, Westside Center, 40 students") == "Tutor"
+    assert blink.section_of("Experience") == "experience"
     only_student = blink.analyze("Ana Ruiz\nComputer Science student | 3,100 users\n")
     role = [s for s in only_student["signals"] if s["type"] == "role"][0]
     assert role["token"] == "student" and role["retained"] and role["target"] is False
@@ -184,10 +187,14 @@ def test_job_keywords_and_match():
     assert targeted["fix_candidates"] == plain["fix_candidates"]
     kws = [k["keyword"] for k in targeted["job"]["keywords"]]
     assert kws == ["backend", "software", "engineer", "intern", "python", "typescript", "postgresql", "tracking"]
-    assert targeted["job_match"] == {"landed": 3, "total": 8, "percent": 38}
+    # 'Engineer' in the job matches 'engineering' in the resume (stem match), which she saw
+    # on line 6, so it lands: 4 of 8 (was 3 of 8 before stem matching, a false "never does").
+    assert targeted["job_match"] == {"landed": 4, "total": 8, "percent": 50}
     fixes = targeted["job"]["fix_candidates"]
     assert fixes[0]["fix"] == "Put 'tracking' in your top lines; the job post names it 4 times."
-    assert any(f["id"] == "job-gap-engineer" and "only if it's true" in f["fix"] for f in fixes)
+    eng = next(s for s in targeted["job"]["signals"] if s["keyword"] == "engineer")
+    assert eng["in_resume"] and eng["retained"] and eng["token"] == "engineering"
+    assert not any(f["keyword"] == "engineer" for f in fixes)
     assert blink.extract_job_keywords(job) == blink.extract_job_keywords(job)
 
 
@@ -207,7 +214,7 @@ def test_validator_requires_job_match():
     card = {"verdict": "toss", "retained_mentions": ["JORDAN REYES"], "missed": ["62%"],
             "fixes": [f["id"] for f in r["fix_candidates"][:3]]}
     assert any("job_match" in e for e in validate_verdict.check(r, card))
-    card["job_match"] = "3 of 8"
+    card["job_match"] = "4 of 8"
     card["job_fixes"] = [r["job"]["fix_candidates"][0]["id"]]
     assert validate_verdict.check(r, card) == []
     card["job_match"] = "5 of 8"
@@ -260,7 +267,7 @@ def test_report_next_to_out_and_export_last(tmp_path):
     assert out.stderr.strip().splitlines()[-1] == f"Export: {rp}"
     html = rp.read_text(encoding="utf-8")
     for bit in ("TOSS", "4 of 9 (44%)", "What she caught", "What she missed", "line 6", "For this job",
-                "3 of 8", "Attention heatmap", "<mark>JORDAN REYES</mark>"):
+                "4 of 8", "Attention heatmap", "<mark>JORDAN REYES</mark>"):
         assert bit in html, bit
     assert "http://" not in html and "https://" not in html and "<script" not in html
 

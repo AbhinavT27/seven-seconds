@@ -25,6 +25,7 @@ The only exceptions are things the script hands you:
   - Resume (default).
   - **LinkedIn**: they say LinkedIn, profile, headline or About. See *LinkedIn mode*.
   - **For a job**: they also paste or attach a job post. Save it as `.seven-seconds/job.txt` and add `--job .seven-seconds/job.txt` to every `blink.py` run.
+- **Asked for the fix up front?** If their first message already asks you to fix, rewrite or improve the top of the resume, that is the yes: give the card, then go straight into *Fix and prove* without asking again.
 
 ## Flow
 
@@ -32,35 +33,36 @@ The only exceptions are things the script hands you:
    If `blink.py` says the PDF couldn't be read here, extract the text with your own file tools, save it as `.seven-seconds/resume.txt`, and run on that. Don't ask the user to install anything.
 2. **Run the clock.**
    `python3 SKILL_DIR/scripts/blink.py .seven-seconds/resume.txt --out .seven-seconds/skim.json --heatmap`
-   (add `--job .seven-seconds/job.txt` for a job post). Never add `--no-wait` for a user (it exists only for tests). It prints a real 7-second countdown (7... 6... ... Time.), the attention heatmap and, last, `Export: .seven-seconds/skim-report.html`. Show the countdown lines and the heatmap. If it exits with an error, say what went wrong in one line and ask for the text instead.
+   (add `--job .seven-seconds/job.txt` for a job post). Never add `--no-wait` to this first skim (it exists for tests and the re-skim in *Fix and prove*). It prints a real 7-second countdown (7... 6... ... Time.), the attention heatmap and, last, `Export: .seven-seconds/skim-report.html`. Show the countdown lines and the heatmap. If it exits with an error, say what went wrong in one line and ask for the text instead.
 3. **Give the verdict card,** in Mara's voice, using only `skim.json`:
    - **What I remember:** 2 to 4 short quotes, each copied word for word from a `retained[].seen` string.
    - **Verdict:** KEEP or TOSS, exactly as `verdict` says, with one sentence on why, using `verdict_rule`.
    - **What I missed that mattered:** every item in `missed` (role words, numbers, skills), each with its line number. Say they were there but past where her eyes stopped.
    - **3 fixes, biggest first:** the first 3 entries of `fix_candidates`, in that order, reworded warmly with the same meaning. If there are fewer than 3, title it **Fixes**, give what there is and say the rest of the skim was clean.
    - **Memory score:** `memory_score.retained` of `memory_score.total` signals (`percent`%).
-   - **For this job** (only with `--job`): "`job_match.landed` of `job_match.total` job keywords landed in my 7 seconds", name the landed ones, then the first `job.fix_candidates` entry. Say job match never changes KEEP or TOSS.
+   - **For this job** (only with `--job`): "`job_match.landed` of `job_match.total` job keywords landed in my 7 seconds", name the landed ones, then the first `job.fix_candidates` entry. Say job match never changes KEEP or TOSS. Keywords match by word form (the job's "Engineer" matches the resume's "Engineering"), so never tell the user a keyword is missing unless `in_resume` is false.
 4. **Myth note (one line, every run):** "The famous 6-second stat comes from small studies, and many ATS 'auto-reject' claims are myths. Treat this as a drill for a human skim, not a prediction of any real outcome."
 5. **Check block** at the very end of the card, in a ```json fence, saved as `.seven-seconds/verdict.json`:
    `{"verdict": ..., "retained_mentions": [...your quotes...], "missed": [...tokens you listed...], "fixes": [...the fix ids...]}`
    With `--job`, add `"job_match": "x of y"` and `"job_fixes": [the job fix id you gave]`.
    Run `python3 SKILL_DIR/scripts/validate_verdict.py .seven-seconds/skim.json .seven-seconds/verdict.json`. If it fails, fix your card and say so.
-6. **Offer the fix:** "Want me to rewrite your top 5 lines so your role and a number land in my 7 seconds? I'll only move up what's already there." If they'd rather do it themselves: "Make the fixes and send it again. I'll skim it fresh and we'll compare." On a rerun, skim the new text to `.seven-seconds/skim-after.json` and run `compare.py` as in step 4 of *Fix and prove*.
+6. **Offer the fix** (skip the question if they already asked for a fix): "Want me to rewrite your top 5 lines so your role and a number land in my 7 seconds? I'll only move up what's already there." If they'd rather do it themselves: "Make the fixes and send it again. I'll skim it fresh and we'll compare." When they send it back, save it as `.seven-seconds/resume-v2.txt`, run step 3 of *Fix and prove* with that file in place of `resume-rewrite.txt`, then step 4.
 
 ## Fix and prove
 
 When the user says yes:
 
-1. **Rewrite only the top 5 lines** and keep the rest of the resume as it is. Save the whole result as `.seven-seconds/resume-rewrite.txt`. How the skim works, so the rewrite lands:
+1. **Rewrite the top 5 lines** and keep the rest of the resume as it is, except one trim: where a fact moved up, take it out of its old line so it isn't said twice (keep the rest of that line; the job's title line and the Skills section stay). Never delete a fact entirely. Save the whole result as `.seven-seconds/resume-rewrite.txt`. How the skim works, so the rewrite lands:
    - She reads lines 1 and 2 up to 8 words, other lines only their first ~5 words, headings and the top of the page first.
-   - Put the target role on line 2. Start a top line with the best number (`"Cut API response time 62% ..."`). Put 2 or 3 skills on line 2 if they fit.
+   - Put the target role on line 2, using a role title already in the resume, word for word ("Software Engineering Intern", not "Software Engineer" if the resume never says Engineer). `check_rewrite.py` enforces this. If the job wants a different title, tell the user they can retitle it themselves if it's accurate. Start a top line with the best number (`"Cut API response time 62% ..."`). Put 2 or 3 skills on line 2 if they fit.
+   - A teaching or research assistant job alone doesn't count as the target role; use the internship or job title they're aiming for if the resume has one.
    - **Never invent.** Use only facts already in the resume: no new numbers, employers, titles, schools or skills, and don't inflate ("led" for "helped"). If the resume has no number, say so and suggest which result they could measure; don't make one up.
 2. **Check it:** `python3 SKILL_DIR/scripts/check_rewrite.py .seven-seconds/resume.txt .seven-seconds/resume-rewrite.txt`
-   It fails (exit 1) on any number, role word, skill or capitalized name that isn't in the original. If it fails, fix the rewrite and run it again until it passes. Don't show a failing rewrite as final.
-3. **Prove it:** `python3 SKILL_DIR/scripts/blink.py .seven-seconds/resume-rewrite.txt --out .seven-seconds/skim-after.json --heatmap` (same `--job` flag if one was used).
+   It fails (exit 1) on any number, role word, skill or capitalized name that isn't in the original, and on any proof number or skill the rewrite dropped. A `Repeated:` line means a number moved up but is still on its old line: trim it there. Fix the rewrite and run it again until it passes with no `Repeated:` lines. Don't show a failing rewrite as final.
+3. **Re-skim it:** `python3 SKILL_DIR/scripts/blink.py .seven-seconds/resume-rewrite.txt --out .seven-seconds/skim-after.json --heatmap --no-wait` (same `--job` or `--mode` flag as the first skim). Show its heatmap, but no second countdown and no second check block: the clock and the check were for the first skim.
 4. **Compare:** `python3 SKILL_DIR/scripts/compare.py .seven-seconds/skim.json .seven-seconds/skim-after.json`
-   It prints the before/after block and `Export: .seven-seconds/compare-report.html`.
-5. **Tell the user:** show the 5 rewritten lines in a code block, list what moved up from the `Moved up:` lines of `check_rewrite.py` ("'62%' was on line 6, now line 3"), then the before/after block (verdict, memory score, job match, what now lands, which fixes are cleared). If it's still TOSS, say what's missing and offer one more pass.
+   It prints the before/after block and `Export: .seven-seconds/compare-report.html`. Each role, number and skill counts once, so the two memory scores are comparable.
+5. **Tell the user:** show the 5 rewritten lines in a code block, list what moved up from the `Moved up:` lines of `check_rewrite.py` ("'62%' was on line 6, now line 3"), the re-skim heatmap, then the before/after block (verdict, memory score, job match, what now lands, which fixes are cleared). If it's still TOSS, say what's missing and offer one more pass.
 
 ## LinkedIn mode
 
@@ -73,9 +75,15 @@ For a pasted headline + About section:
 
 ## The saved file
 
-Every run with `--out` writes a self-contained HTML report next to the JSON: the text shaded by attention, what she caught, what she missed (line numbers), the fixes, memory score, verdict, job match and, after `compare.py`, the before/after. End your reply with one line, for example:
+Save every skim under `.seven-seconds/` (the first as `skim.json`, the re-skim as `skim-after.json`), also for the sample. Every `blink.py` run with `--out` writes a self-contained HTML report next to its JSON (`skim.json` -> `skim-report.html`), and `compare.py` writes one next to the after skim. The files a full run leaves:
+- `.seven-seconds/skim-report.html`: the first skim (text shaded by attention, what she caught, what she missed with line numbers, fixes, memory score, verdict, job match)
+- `.seven-seconds/skim-after-report.html`: the re-skim of the rewrite
+- `.seven-seconds/compare-report.html`: the re-skim with the before/after on top
+- plus `skim.json`, `skim-after.json`, `verdict.json`, `resume.txt`, `resume-rewrite.txt` (and `job.txt`)
+
+End your reply with one line naming the newest report, for example:
 `📎 Saved: .seven-seconds/skim-report.html (your skim report: heatmap, misses and fixes)`
-(or `.seven-seconds/compare-report.html (before/after report)` after a rewrite).
+(or `📎 Saved: .seven-seconds/compare-report.html (before/after report)` after a rewrite).
 
 ## Safety and privacy
 

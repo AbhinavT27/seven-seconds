@@ -65,6 +65,9 @@ ROLE_WORDS = re.compile(
     r"designer|manager|lead|founder|researcher|candidate|consultant|"
     r"student|swe|sde|pm|associate|coordinator|specialist|technician|tutor)\b", re.I)
 WEAK_ROLES = {"student"}      # says what you are, not the role you want
+# "Teaching Assistant", "Research Assistant": a real line, but campus work, not a target role.
+WEAK_ASSISTANT_PREFIX = {"teaching", "research", "graduate", "undergraduate", "lab", "laboratory",
+                         "course", "student", "peer"}
 ROLE_SECTIONS = {"header", "experience", "summary"}
 METRIC = re.compile(r"(\$\s?\d[\d,.]*[kKmM]?|\d[\d,.]*\s?%|\b\d{1,3}(?:,\d{3})+\b|\b\d{3,}\b|\b\d+x\b)")
 YEAR = re.compile(r"^(19|20)\d{2}$")
@@ -177,15 +180,57 @@ def metrics_in(text: str):
     return [m for m in found if not YEAR.match(m)]
 
 
+def _weak_role(text: str, match) -> bool:
+    """True for words that say what you are, not the role you want: 'student',
+    and 'assistant' right after teaching/research/graduate/lab/course."""
+    word = match.group(0).lower()
+    if word in WEAK_ROLES:
+        return True
+    if word == "assistant":
+        before = re.findall(r"[A-Za-z]+", text[:match.start()])
+        return bool(before) and before[-1].lower() in WEAK_ASSISTANT_PREFIX
+    return False
+
+
+def role_info(text: str):
+    """(role word, is_target) for a line: the first target role, else a weak one
+    like 'student' or a teaching assistant's 'assistant'. (None, False) if none."""
+    matches = list(ROLE_WORDS.finditer(text))
+    if not matches:
+        return None, False
+    for m in matches:
+        if not _weak_role(text, m):
+            return m.group(0), True
+    return matches[0].group(0), False
+
+
 def role_in(text: str):
     """The role word for a line: the first target role, else a weak one like 'student'."""
-    matches = [m.group(0) for m in ROLE_WORDS.finditer(text)]
-    if not matches:
-        return None
-    for m in matches:
-        if m.lower() not in WEAK_ROLES:
-            return m
-    return matches[0]
+    return role_info(text)[0]
+
+
+# Simple stemmer for job keywords: engineer/engineering/engineers -> "engin",
+# develop/developer/development -> "develop". Same rule on both sides, so forms match.
+STEM_SUFFIXES = ("ments", "ment", "ings", "ing", "ers", "er", "ed", "s")
+
+
+def stem(word: str) -> str:
+    w = word.lower().strip(".,;:()!?'\"")
+    for _ in range(2):
+        for suf in STEM_SUFFIXES:
+            if w.endswith(suf) and not w.endswith("ss") and len(w) - len(suf) >= (3 if suf == "s" else 4):
+                w = w[: -len(suf)]
+                break
+        else:
+            break
+    if len(w) > 4 and w.endswith("e"):
+        w = w[:-1]
+    return w
+
+
+def _stemmable(keyword: str) -> bool:
+    """Plain words get stem matching; tech names (Docker, C++, Node.js) match exactly."""
+    return keyword.isalpha() and not TECH.fullmatch(keyword)
 
 
 def _word_in(token: str, text: str) -> bool:
@@ -282,18 +327,25 @@ def _spend_budget(info, budget, order):
     return remaining
 
 
+def signal_key(sig):
+    """Identity of a signal across lines: type + token (+ target for roles)."""
+    token = re.sub(r"\s+", "", sig["token"].lower())
+    if sig["type"] == "role":
+        return ("role", token, sig.get("target", True))
+    return (sig["type"], token)
+
+
 def _signals(info, mode):
     signals = []
     for item in info:
         if item["heading"]:
             continue
         seen = item["seen"]
-        role = role_in(item["text"])
+        role, target = role_info(item["text"])
         role_ok = item["section"] in ROLE_SECTIONS if mode == "resume" else True
         if role and role_ok:
             signals.append({"type": "role", "token": role, "line": item["line"],
-                            "retained": _word_in(role, seen),
-                            "target": role.lower() not in WEAK_ROLES})
+                            "retained": _word_in(role, seen), "target": target})
         for m in metrics_in(item["text"]):
             signals.append({"type": "proof", "token": m, "line": item["line"],
                             "retained": m.lower() in seen.lower()})
@@ -306,18 +358,18 @@ def _signals(info, mode):
                 signals.append({"type": "skill", "token": t, "line": item["line"],
                                 "retained": _word_in(t, seen)})
 
-    # One skill counts once: retained if she caught it anywhere.
-    merged, seen_skill = [], {}
+    # Each role, number and skill counts once: retained if she caught it anywhere,
+    # missed only if she never did. A fact moved up in a rewrite and still on its old
+    # line is one fact, not two, so before/after scores stay comparable.
+    merged, by_key = [], {}
     for sig in signals:
-        if sig["type"] != "skill":
+        key = signal_key(sig)
+        first = by_key.get(key)
+        if first is None:
+            by_key[key] = sig
             merged.append(sig)
-            continue
-        key = sig["token"].lower()
-        if key in seen_skill:
-            seen_skill[key]["retained"] = seen_skill[key]["retained"] or sig["retained"]
-        else:
-            seen_skill[key] = sig
-            merged.append(sig)
+        elif sig["retained"] and not first["retained"]:
+            first["retained"], first["line"] = True, sig["line"]   # point at where she caught it
     if mode == "linkedin":
         skills = [s for s in merged if s["type"] == "skill"][5:]
         merged = [s for s in merged if s not in skills]
@@ -391,8 +443,8 @@ def _linkedin_fixes(info, signals, missed):
     about = [x for x in info if x["section"] == "about"]
     if about:
         first = _first_sentence(about[0]["text"])
-        first_role = role_in(first)
-        if not (first_role and first_role.lower() not in WEAK_ROLES and metrics_in(first)):
+        first_role, first_target = role_info(first)
+        if not (first_role and first_target and metrics_in(first)):
             fixes.append({"id": "about-first-sentence", "impact": 4.0,
                           "fix": "Make the first sentence of your About say what you do and one result; "
                                  f"only about the first {LINKEDIN_FOLD_CHARS} characters show before 'see more' on a phone."})
@@ -452,6 +504,9 @@ JOB_TITLE_SPLIT = re.compile(r"\s+[-–—|]\s+|\s+at\s+|[(),:;]")
 
 def _count_word(token: str, text: str) -> int:
     t = token.lower()
+    if _stemmable(t):                      # engineer, engineers, engineering all count
+        target = stem(t)
+        return sum(1 for m in re.finditer(r"[A-Za-z]+", text) if stem(m.group(0)) == target)
     variants = {t, t + "s"} | ({t[:-1]} if t.endswith("s") and len(t) > 3 else set())
     n = 0
     for v in variants:
@@ -469,6 +524,24 @@ def _find_display(token: str, text: str):
     return None
 
 
+def find_keyword(keyword: str, text: str):
+    """The word form of `keyword` that `text` uses, or None: exact (or plural) first,
+    then by stem for plain words, so a job's 'Engineer' finds a resume's 'Engineering'."""
+    exact = _find_display(keyword, text)
+    if exact or not _stemmable(keyword):
+        return exact
+    target = stem(keyword)
+    for m in re.finditer(r"[A-Za-z]+", text):
+        if stem(m.group(0)) == target:
+            return m.group(0)
+    return None
+
+
+def same_keyword(a: str, b: str) -> bool:
+    a, b = a.lower(), b.lower()
+    return a == b or (_stemmable(a) and _stemmable(b) and stem(a) == stem(b))
+
+
 def extract_job_keywords(job_text: str, limit: int = JOB_MAX_KEYWORDS):
     """Up to `limit` target keywords from a job post: role title words, then
     TECH skills, then frequent non-stopword terms. Deterministic."""
@@ -479,7 +552,7 @@ def extract_job_keywords(job_text: str, limit: int = JOB_MAX_KEYWORDS):
 
     def add(word, source):
         w = word.lower()
-        if w in [k["keyword"] for k in keywords] or len(keywords) >= limit:
+        if any(same_keyword(w, k["keyword"]) for k in keywords) or len(keywords) >= limit:
             return
         keywords.append({"keyword": w, "display": _find_display(w, job_text) or word,
                          "count": _count_word(w, job_text), "source": source})
@@ -499,14 +572,16 @@ def extract_job_keywords(job_text: str, limit: int = JOB_MAX_KEYWORDS):
         techs[k] = (n + 1, first)
     tech_words = [k for k, _ in sorted(techs.items(), key=lambda kv: (-kv[1][0], kv[1][1]))]
 
-    terms = {}
+    terms = {}                             # keyed by stem: "service" + "services" count together
     for i, m in enumerate(re.finditer(r"[a-z][a-z+#-]*[a-z+#]", job_text.lower())):
         w = m.group(0)
         if len(w) < 4 or w in JOB_STOPWORDS or w in techs:
             continue
-        n, first = terms.get(w, (0, i))
-        terms[w] = (n + 1, first)
-    term_words = [w for w, (n, _) in sorted(terms.items(), key=lambda kv: (-kv[1][0], kv[1][1])) if n >= 2]
+        key = stem(w) if _stemmable(w) else w
+        n, first, form = terms.get(key, (0, i, w))
+        terms[key] = (n + 1, first, form)
+    term_words = [form for _, (n, _, form) in sorted(terms.items(), key=lambda kv: (-kv[1][0], kv[1][1]))
+                  if n >= 2]
 
     # Fill order: up to 4 title words, up to 3 skills, then frequent terms; spare slots
     # go back to skills, then terms.
@@ -526,12 +601,14 @@ def job_block(info, job_text: str):
     seen_text = "\n".join(x["seen"] for x in info if x["seen"])
     signals = []
     for k in keywords:
-        line = next((x for x in info if _find_display(k["keyword"], x["text"])), None)
-        display = _find_display(k["keyword"], line["text"]) if line else k["display"]
+        # Stem-aware on both sides: never call a keyword missing if any form of it is in the resume.
+        line = next((x for x in info if find_keyword(k["keyword"], x["text"])), None)
+        display = find_keyword(k["keyword"], line["text"]) if line else k["display"]
         signals.append({"type": "job", "token": display, "keyword": k["keyword"],
+                        "job_form": k["display"],
                         "source": k["source"], "count_in_job": k["count"],
                         "in_resume": line is not None, "line": line["line"] if line else None,
-                        "retained": _find_display(k["keyword"], seen_text) is not None})
+                        "retained": find_keyword(k["keyword"], seen_text) is not None})
     landed = sum(1 for s in signals if s["retained"])
     fixes = []
     for s in signals:
@@ -540,9 +617,10 @@ def job_block(info, job_text: str):
         times = f"{s['count_in_job']} time" + ("" if s["count_in_job"] == 1 else "s")
         slug = re.sub(r"[^a-z0-9]+", "-", s["keyword"]).strip("-") or "kw"
         if s["in_resume"]:
+            as_job = "" if s["token"].lower() == s["job_form"].lower() else f" (as '{s['job_form']}')"
             fixes.append({"id": f"job-top-{slug}", "impact": float(s["count_in_job"] + 1),
                           "token": s["token"], "keyword": s["keyword"], "line": s["line"],
-                          "fix": f"Put '{s['token']}' in your top lines; the job post names it {times}."})
+                          "fix": f"Put '{s['token']}' in your top lines; the job post names it {times}{as_job}."})
         else:
             fixes.append({"id": f"job-gap-{slug}", "impact": float(s["count_in_job"]),
                           "token": s["token"], "keyword": s["keyword"], "line": None,
